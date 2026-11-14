@@ -56,6 +56,7 @@ struct MenuContentView: View {
             state.isUnlocked = false
         }
         .nopejectPanelBackground()
+        .background(PanelWindowClamper())
     }
 
     // MARK: - 界面锁定
@@ -86,10 +87,12 @@ struct MenuContentView: View {
 
     // MARK: - 主界面
 
-    /// 列表区域的最大高度：整体面板不超过屏幕可视高度的 45%。
+    /// 列表区域的最大高度：整体面板不超过屏幕高度的 45%。
     /// 内容不超过该值时窗口随内容自动拉高，超出后才出现滚动。
+    /// 注意用 screen.frame 而非 visibleFrame：全屏下菜单栏自动隐藏会改变
+    /// visibleFrame，导致面板高度被动重算、触发窗口重锚错位。
     private var maxListHeight: CGFloat {
-        let screenHeight = NSScreen.main?.visibleFrame.height ?? 900
+        let screenHeight = NSScreen.main?.frame.height ?? 900
         return max(160, screenHeight * 0.45 - 110)
     }
 
@@ -542,5 +545,49 @@ struct AboutScreen: View {
     private var versionString: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return v ?? "1.0.0"
+    }
+}
+
+// MARK: - 面板窗口位置钳制
+
+/// 全屏 + 菜单栏自动隐藏时，MenuBarExtra 面板一旦因内容变化触发 AppKit
+/// 重新锚定，顶端会被推到屏幕外。此视图潜入 SwiftUI 层级拿到面板窗口，
+/// 在 resize/move 后把顶端钳回屏幕可视区域内。
+struct PanelWindowClamper: NSViewRepresentable {
+    func makeNSView(context: Context) -> ClampPanelView { ClampPanelView() }
+    func updateNSView(_ nsView: ClampPanelView, context: Context) {}
+}
+
+final class ClampPanelView: NSView {
+    private var observers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+            observers.append(center.addObserver(
+                forName: name, object: window, queue: .main
+            ) { [weak self] _ in
+                self?.clampIfNeeded()
+            })
+        }
+    }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    /// 面板顶端超出所在屏幕可视区域时，整体下移超出量。
+    /// 钳制后的移动本身会再触发一次 didMove，但此时已无超出，递归自然终止。
+    private func clampIfNeeded() {
+        guard let window, !window.isVisible else { return }
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        let limit = screen.visibleFrame.maxY
+        let frame = window.frame
+        let overshoot = frame.maxY - limit
+        if overshoot > 1 {
+            window.setFrameOrigin(NSPoint(x: frame.origin.x, y: frame.origin.y - overshoot))
+        }
     }
 }
