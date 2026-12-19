@@ -18,7 +18,7 @@
         {
             "label": "Nopeject: 打包 .app 产物",
             "type": "shell",
-            "command": "bash scripts/make-app.sh",
+            "command": "bash scripts/make-app.sh && bash scripts/make-pkg.sh",
             "group": "build",
             "problemMatcher": "$swiftc"
         },
