@@ -544,7 +544,7 @@ struct AboutScreen: View {
 
     private var versionString: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        return v ?? "1.0.0"
+        return v ?? "1.1.0"
     }
 }
 
